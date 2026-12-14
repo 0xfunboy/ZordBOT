@@ -8,7 +8,16 @@
 
 # ZordBOT
 
-A production-ready, modular ZRC-20 minting bot that bundles its own Zcash RPC node bootstrap, multi-wallet orchestration, retry/resume logic, and automation hooks (looping, scheduler, watchers, external APIs).
+ZordBOT coordinates Zcash ZRC-20 minting across multiple wallets and
+tickers. The [Python CLI](main.py) runs a single batch, repeats it on an
+interval or watches for eligible targets. The [RPC client](core/rpc.py)
+can retry requests and switch nodes when calls fail.
+
+**Before starting a job**, check the network, selected wallets, fees and
+batch sizes. A single cycle can broadcast several transactions. If a run
+is interrupted, reconcile the wallet transactions and logs before restarting.
+Retries happen within the running process. There is no persistent checkpoint
+that tracks completed mints across restarts.
 
 ---
 
@@ -17,7 +26,7 @@ A production-ready, modular ZRC-20 minting bot that bundles its own Zcash RPC no
 - **Multi-mint & multi-tick**: batch size per tick, multiple targets, and wallet strategies (`round_robin`/`richest`).
 - **Resilience**: RPC failover, configurable retry/backoff, structured logging, rate limiting, and mempool guard rails.
 - **Dynamic fees**: local `estimatesmartfee` with optional external API fallback.
-- **Automation**: manual runs, continuous loop, watcher-based triggers, and cron-like scheduler.
+- **Automation**: manual runs, continuous loop, watcher-based triggers, and interval scheduler.
 - **Node bootstrap**: Docker Compose setup, `.env` + `config.local.yaml` scaffolding, and helper script to import the wallet WIF.
 
 ---
@@ -43,11 +52,11 @@ A production-ready, modular ZRC-20 minting bot that bundles its own Zcash RPC no
 
 ---
 
-## Installation & First Run (≈10 minutes)
+## Installation & First Run
 1. **Clone and install dependencies**
    ```bash
    git clone https://github.com/0xfunboy/ZordBOT.git
-   cd ZordBOT/zrc20_bot
+   cd ZordBOT
    pip install -r requirements.txt
    ```
 2. **Scaffold secrets and node config**
@@ -94,7 +103,7 @@ A production-ready, modular ZRC-20 minting bot that bundles its own Zcash RPC no
 - **secrets** (in `config.local.yaml`):
   ```yaml
   secrets:
-    wallet_wif: "L1abc..."
+    wallet_wif: "<local-wallet-key>"
     wallet_label: "zordbot"
     wallet_rescan: false
   ```
@@ -103,12 +112,18 @@ A production-ready, modular ZRC-20 minting bot that bundles its own Zcash RPC no
 ---
 
 ## Operating Modes
+
+The CLI checks modes in this order — `--once`, watcher, scheduler, loop,
+then the default manual run. Watcher, scheduler and loop settings in the
+configuration also participate in that check. For example, an enabled watcher
+takes precedence over `--loop`.
+
 | Command | Description |
 | --- | --- |
 | `python main.py --once` | One-time mint across all configured targets. |
 | `python main.py --loop` | Continuous mint loop with sleep interval `bot.interval_seconds`. |
 | `python main.py --watch` | Periodically checks external ticker API + mempool; mints only when allowed. |
-| `python main.py --schedule` | Runs cron-like jobs defined in `bot.scheduler.intervals`. |
+| `python main.py --schedule` | Runs interval jobs defined in `bot.scheduler.intervals`. |
 | `python main.py` | Default behavior (manual command) when no flags/auto-loop are enabled. |
 
 ---
